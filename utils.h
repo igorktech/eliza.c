@@ -1,6 +1,7 @@
 #ifndef UTILS
 #define UTILS
 
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 
@@ -39,7 +40,7 @@ typedef struct Deque {
 } Deque;
 
 #endif
-Deque *deque_create();
+Deque *deque_create(void);
 void deque_clear(Deque *dq, void (*free_func)(void *));
 void deque_destroy(Deque *dq, void (*free_func)(void *));
 
@@ -62,7 +63,7 @@ typedef struct Stack {
     Deque *dq;
 } Stack;
 
-Stack *stack_create();
+Stack *stack_create(void);
 void stack_destroy(Stack *s, void (*free_func)(void *));
 int stack_is_empty(Stack *s);
 size_t stack_size(Stack *q);
@@ -74,7 +75,7 @@ typedef struct Queue {
     Deque *dq;
 } Queue;
 
-Queue *queue_create();
+Queue *queue_create(void);
 void queue_destroy(Queue *q, void (*free_func)(void *));
 int queue_is_empty(Queue *q);
 size_t queue_size(Queue *q);
@@ -84,7 +85,6 @@ void *queue_pop(Queue *q);
 
 // ----------------- Hash table -----------------
 typedef struct pair {
-    uint32_t hkey;
     char *key;
     void *value;
     struct pair *next;
@@ -128,6 +128,12 @@ int hash_table_add(HashTable *htable, char *key, void *value,
                    void (*free_func)(void *));
 
 /*
+ * hash_table_resize(htable, new_capacity):
+ * rehash every pair into a table of the given capacity. Returns 0 on success.
+ */
+int hash_table_resize(HashTable *htable, size_t new_capacity);
+
+/*
  * remove_htable(htable, key):
  * removes the pair containing the given key from the hash table
  */
@@ -142,8 +148,8 @@ void hash_table_clear(HashTable *htable, void (*free_func)(void *));
 // ----------------- Vector ---------------------
 typedef struct Vector {
     void **items;
-    int count;
-    int capacity;
+    size_t count;
+    size_t capacity;
 } Vector;
 
 /*
@@ -158,22 +164,25 @@ Vector *vector_create(size_t initial_capacity);
  * add item to the end of the vector, resizing if necessary.
  * returns true on success, false on failure (e.g. OOM).
  */
-bool vector_push(Vector *v, void *item)
+bool vector_push(Vector *v, void *item);
 
 /*
  * vector_clear(v, free_elem):
  * clear the vector and optionally free its elements using free_elem callback.
  * After this call, the vector is empty but still allocated and can be reused.
  */
-void vector_clear(Vector *v, void (*free_elem)(void*));
+void vector_clear(Vector *v, void (*free_elem)(void *));
 
 /*
  * vector_destroy(v, free_elem):
- * clear the vector (freeing elements if free_elem is provided) and free the vector itself.
- * After this call, the vector pointer should not be used.
+ * clear the vector (freeing elements if free_elem is provided) and free the
+ * vector itself. After this call, the vector pointer should not be used.
  */
-void vector_destroy(Vector *v, void (*free_elem)(void*));
+void vector_destroy(Vector *v, void (*free_elem)(void *));
 
+// ----------------- String utils -----------------
+
+Vector *tokenize_string(const char *str, const char *delim);
 // ----------------- File utils -----------------
 char *read_file(const char *file_path);
 #endif // UTILS

@@ -1,0 +1,7 @@
+; decomposition references a DLIST tag no keyword declares
+(HELLO)
+START
+(SORRY ((0) (OK)))
+(WEIRD ((0 (/NOSUCHTAG) 0) (HUH)))
+(MEMORY SORRY (0 A 0 = X 3 .)(0 A 0 = Y 3 .)(0 A 0 = Z 3 .)(0 A 0 = W 3 .))
+(NONE ((0) (GO ON)))

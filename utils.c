@@ -1,10 +1,10 @@
 #include "utils.h"
+#include <ctype.h>
+#include <limits.h>
+#include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <ctype.h>
-#include <stdbool.h>
-#include <limits.h>
 
 // ----------------- Deque ----------------- //
 #ifndef DEQUE_LIST_IMPL
@@ -38,21 +38,17 @@ static int deque_allocate_chunk(Deque *dq, size_t chunk_index) {
     return 0;
 }
 
-Deque *deque_create() {
+Deque *deque_create(void) {
     Deque *dq = (Deque *)malloc(sizeof(Deque));
-
-    if (!dq) {
-        fprintf(stderr, "Error: Failed to allocate memory for deque\n");
-        exit(EXIT_FAILURE);
-    }
+    if (!dq)
+        return NULL;
 
     dq->map_capacity = DEQUE_MAP_CAPACITY;
     dq->allocated_chunks = 0;
     dq->map = (void ***)malloc(sizeof(void **) * dq->map_capacity);
     if (!dq->map) {
-        fprintf(stderr, "Error: Failed to allocate memory for map array\n");
         free(dq);
-        exit(EXIT_FAILURE);
+        return NULL;
     }
 
     memset(dq->map, 0, sizeof(void **) * dq->map_capacity);
@@ -63,7 +59,7 @@ Deque *deque_create() {
     if (deque_allocate_chunk(dq, dq->front_chunk) != 0) {
         free(dq->map);
         free(dq);
-        exit(EXIT_FAILURE);
+        return NULL;
     }
 
     return dq;
@@ -376,12 +372,10 @@ void *deque_pop_back(Deque *dq) {
 #else
 // ----------------- Deque doubly linked list -----------------
 
-Deque *deque_create() {
+Deque *deque_create(void) {
     Deque *dq = (Deque *)malloc(sizeof(Deque));
-    if (!dq) {
-        fprintf(stderr, "Error: Failed to allocate memory for Deque\n");
-        exit(EXIT_FAILURE);
-    }
+    if (!dq)
+        return NULL;
 
     dq->front = dq->back = NULL;
     dq->size = 0;
@@ -391,14 +385,18 @@ Deque *deque_create() {
 void deque_clear(Deque *dq, void (*free_func)(void *)) {
     if (!dq || deque_is_empty(dq))
         return;
-    if (free_func) {
-        Node *current = dq->front;
-        while (current) {
-            Node *next = current->next;
+    // Freeing the elements and freeing the nodes are two separate concerns:
+    // only the former is conditional. Skipping the whole walk when free_func
+    // was NULL leaked every Node.
+    // (This branch is dead by default -- DEQUE_LIST_IMPL is not defined
+    // anywhere, so the chunked implementation above is what compiles.)
+    Node *current = dq->front;
+    while (current) {
+        Node *next = current->next;
+        if (free_func)
             free_func(current->data);
-            free(current);
-            current = next;
-        }
+        free(current);
+        current = next;
     }
     dq->front = dq->back = NULL;
     dq->size = 0;
@@ -677,11 +675,15 @@ void *deque_pop_back(Deque *dq) {
 #endif
 
 // ----------------- Stack and Queue ----------------- //
-Stack *stack_create() {
+Stack *stack_create(void) {
     Stack *s = (Stack *)malloc(sizeof(Stack));
     if (!s)
         return NULL;
     s->dq = deque_create();
+    if (!s->dq) {
+        free(s);
+        return NULL;
+    }
     return s;
 }
 
@@ -737,11 +739,15 @@ void *stack_pop(Stack *s) {
     return deque_pop_back(s->dq);
 }
 
-Queue *queue_create() {
+Queue *queue_create(void) {
     Queue *q = (Queue *)malloc(sizeof(Queue));
     if (!q)
         return NULL;
     q->dq = deque_create();
+    if (!q->dq) {
+        free(q);
+        return NULL;
+    }
     return q;
 }
 
@@ -815,20 +821,21 @@ uint32_t default_hash(const char *data) {
  * build a new hash table with initial capacity.
  */
 HashTable *hash_table_create(size_t capacity) {
+    // Every lookup does `% capacity` and hash_table_add divides by it.
+    if (capacity == 0)
+        return NULL;
+
     HashTable *htable = (HashTable *)malloc(sizeof(HashTable));
-    if (!htable) {
-        fprintf(stderr, "Error: Failed to allocate memory for HashTable\n");
-        exit(EXIT_FAILURE);
-    }
+    if (!htable)
+        return NULL;
 
     htable->size = 0;
     htable->capacity = capacity;
     htable->hash = default_hash;
     htable->tab = calloc(capacity, sizeof(Pair *));
     if (!htable->tab) {
-        fprintf(stderr, "Error: Failed to allocate memory for HashTable tab\n");
         free(htable);
-        exit(EXIT_FAILURE);
+        return NULL;
     }
     return htable;
 }
@@ -857,8 +864,9 @@ Pair *hash_table_get(HashTable *htable, char *key) {
     uint32_t hash = htable->hash(key) % htable->capacity;
 
     for (Pair *current = htable->tab[hash]; current; current = current->next) {
-        if (memcmp(current->key, key, strlen(key)) == 0 &&
-            current->key[strlen(key)] == '\0') {
+        // strcmp, not memcmp(.., strlen(key)): the stored key may be SHORTER
+        // than the lookup key, and memcmp would then read past its allocation.
+        if (strcmp(current->key, key) == 0) {
             return current;
         }
     }
@@ -915,7 +923,9 @@ int hash_table_add(HashTable *htable, char *key, void *value,
     uint32_t hash = htable->hash(key) % htable->capacity;
 
     for (Pair *current = htable->tab[hash]; current; current = current->next) {
-        if (strcmp(current->key, key) == 0){
+        if (strcmp(current->key, key) == 0) {
+            // Replacing an existing key. A NULL free_func means the caller
+            // owns the values and will free the old one itself.
             if (current->value && free_func)
                 free_func(current->value);
             current->value = value;
@@ -929,8 +939,13 @@ int hash_table_add(HashTable *htable, char *key, void *value,
         return -1;
     }
 
-    new_pair->key = (char *)malloc(strlen(key) + 1);
-    memcpy(new_pair->key, key, strlen(key) + 1);
+    size_t klen = strlen(key);
+    new_pair->key = (char *)malloc(klen + 1);
+    if (!new_pair->key) {
+        free(new_pair);
+        return -1;
+    }
+    memcpy(new_pair->key, key, klen + 1);
 
     new_pair->value = value;
     new_pair->next = htable->tab[hash];
@@ -953,8 +968,7 @@ void *hash_table_remove(HashTable *htable, char *key) {
     Pair *prev = NULL;
 
     while (current) {
-        if (memcmp(current->key, key, strlen(key)) == 0 &&
-            current->key[strlen(key)] == '\0') {
+        if (strcmp(current->key, key) == 0) {
             void *value = current->value;
             if (prev) {
                 prev->next = current->next;
@@ -977,15 +991,17 @@ void *hash_table_remove(HashTable *htable, char *key) {
  * clear_htable(htable):
  * delete all pairs in the table
  */
-void clear_pair(Pair *pair, void (*free_func)(void *)) {
-    if (!pair)
-        return;
-    if (pair->next)
-        clear_pair(pair->next, free_func);
-    if (free_func)
-        free_func(pair->value);
-    free(pair->key);
-    free(pair);
+// Iterative: recursing over the collision chain made stack depth proportional
+// to chain length, which an adversarial key set could blow.
+static void clear_pair(Pair *pair, void (*free_func)(void *)) {
+    while (pair) {
+        Pair *next = pair->next;
+        if (free_func)
+            free_func(pair->value);
+        free(pair->key);
+        free(pair);
+        pair = next;
+    }
 }
 
 /*
@@ -1012,29 +1028,31 @@ void hash_table_clear(HashTable *htable, void (*free_func)(void *)) {
 #endif
 
 Vector *vector_create(size_t initial_capacity) {
+    if (initial_capacity == 0)
+        initial_capacity = 4;
+
     Vector *v = (Vector *)malloc(sizeof(Vector));
-    if (!v) {
-        fprintf(stderr, "Error: Failed to allocate memory for Vector\n");
-        exit(EXIT_FAILURE);
-    }
+    if (!v)
+        return NULL;
 
     v->count = 0;
     v->capacity = initial_capacity;
     v->items = (void **)malloc(sizeof(void *) * initial_capacity);
     if (!v->items) {
-        fprintf(stderr, "Error: Failed to allocate memory for Vector items\n");
         free(v);
-        exit(EXIT_FAILURE);
+        return NULL;
     }
     return v;
 }
 
 bool vector_push(Vector *v, void *item) {
-    if (!v) return false;
+    if (!v)
+        return false;
     if (v->count >= v->capacity) {
-        int newcap = (v->capacity <= 0) ? 4 : (v->capacity * 2);
-        void **tmp = (void**)realloc(v->items, (size_t)newcap * sizeof(void*));
-        if (!tmp) return false;
+        size_t newcap = (v->capacity == 0) ? 4 : (v->capacity * 2);
+        void **tmp = (void **)realloc(v->items, newcap * sizeof(void *));
+        if (!tmp)
+            return false;
         v->items = tmp;
         v->capacity = newcap;
     }
@@ -1042,32 +1060,40 @@ bool vector_push(Vector *v, void *item) {
     return true;
 }
 
-void vector_clear(Vector *v, void (*free_elem)(void*)) {
-    if (!v) return;
+void vector_clear(Vector *v, void (*free_elem)(void *)) {
+    if (!v)
+        return;
 
     if (free_elem) {
-        for (int i = 0; i < v->count; i++) {
-            if (v->items[i]) free_elem(v->items[i]);
+        for (size_t i = 0; i < v->count; i++) {
+            if (v->items[i])
+                free_elem(v->items[i]);
         }
     } else {
 #if VEC_DEBUG
-        fprintf(stderr, "[vec] clear: free_elem=NULL, not freeing %d elements\n", v->count);
+        fprintf(stderr,
+                "[vec] clear: free_elem=NULL, not freeing %d elements\n",
+                v->count);
 #endif
     }
 
     v->count = 0;
 }
 
-void vector_destroy(Vector *v, void (*free_elem)(void*)) {
-    if (!v) return;
+void vector_destroy(Vector *v, void (*free_elem)(void *)) {
+    if (!v)
+        return;
 
     if (free_elem) {
-        for (int i = 0; i < v->count; i++) {
-            if (v->items[i]) free_elem(v->items[i]);
+        for (size_t i = 0; i < v->count; i++) {
+            if (v->items[i])
+                free_elem(v->items[i]);
         }
     } else {
 #if VEC_DEBUG
-        fprintf(stderr, "[vec] destroy: free_elem=NULL, not freeing %d elements\n", v->count);
+        fprintf(stderr,
+                "[vec] destroy: free_elem=NULL, not freeing %d elements\n",
+                v->count);
 #endif
     }
 
@@ -1075,34 +1101,94 @@ void vector_destroy(Vector *v, void (*free_elem)(void*)) {
     free(v);
 }
 
+// ----------------- String utilities ----------------- //
+Vector *tokenize_string(const char *str, const char *delims) {
+    if (!str || !delims) {
+        fprintf(stderr, "Error: Null string or delimiters pointer!\n");
+        return NULL;
+    }
+    Vector *wa = vector_create(8);
+    if (!wa)
+        return NULL;
+
+    char *str_copy = strdup(str);
+    if (!str_copy) {
+        fprintf(stderr, "Error: Failed to allocate memory for string copy\n");
+        vector_destroy(wa, NULL);
+        return NULL;
+    }
+
+    // One strtok scan. Calling strtok(str_copy, ...) a second time restarted
+    // the scan over a buffer the first call had already written a '\0' into,
+    // which silently truncated the input.
+    for (char *tok = strtok(str_copy, delims); tok;
+         tok = strtok(NULL, delims)) {
+        char *word = strdup(tok);
+        if (!word) {
+            fprintf(stderr, "Error: Failed to allocate memory for token\n");
+            free(str_copy);
+            vector_destroy(wa, free);
+            return NULL;
+        }
+        if (!vector_push(wa, word)) {
+            fprintf(stderr, "Error: Failed to push token to WordArray\n");
+            free(word);
+            free(str_copy);
+            vector_destroy(wa, free);
+            return NULL;
+        }
+    }
+
+    free(str_copy);
+    return wa;
+}
+
 // ----------------- File reading ----------------- //
 char *read_file(const char *file_path) {
+    if (!file_path)
+        return NULL;
+
     FILE *fp = fopen(file_path, "rb");
     if (!fp) {
         fprintf(stderr, "Error: Failed to open file: \"%s\".\n", file_path);
-        exit(74);
+        return NULL;
     }
-    fseek(fp, 0, SEEK_END);
-    size_t buffer_size = ftell(fp);
+
+    if (fseek(fp, 0, SEEK_END) != 0) {
+        fprintf(stderr, "Error: Failed to seek in \"%s\".\n", file_path);
+        fclose(fp);
+        return NULL;
+    }
+
+    // ftell returns a signed long; assigning -1 straight into a size_t used to
+    // turn a seek failure into a SIZE_MAX allocation request.
+    long sz = ftell(fp);
+    if (sz < 0) {
+        fprintf(stderr, "Error: Failed to size \"%s\".\n", file_path);
+        fclose(fp);
+        return NULL;
+    }
     rewind(fp);
 
+    size_t buffer_size = (size_t)sz;
     char *buffer = (char *)malloc(buffer_size + 1);
-
     if (!buffer) {
         fprintf(stderr, "Error: Failed to allocate buffer to read \"%s\".\n",
                 file_path);
-        exit(74);
+        fclose(fp);
+        return NULL;
     }
 
     size_t bytes_read = fread(buffer, sizeof(char), buffer_size, fp);
     if (bytes_read < buffer_size) {
-        fprintf(stderr, "Error: Not enough memory to read \"%s\".\n",
-                file_path);
-        exit(74);
+        fprintf(stderr, "Error: Short read on \"%s\" (%zu of %zu bytes).\n",
+                file_path, bytes_read, buffer_size);
+        free(buffer);
+        fclose(fp);
+        return NULL;
     }
     buffer[bytes_read] = '\0';
 
     fclose(fp);
-
     return buffer;
 }

@@ -1,0 +1,26 @@
+; minimal script used by the engine tests: small enough to reason about
+(GOOD DAY)
+START
+(HELLO
+    ((0)
+        (HI THERE)
+        (HOW DO YOU DO)))
+(MOTHER DLIST(/FAMILY))
+(SISTER DLIST(/FAMILY))
+(MY = YOUR 2
+    ((0 YOUR 0 (/FAMILY) 0)
+        (TELL ME ABOUT YOUR 4 .))
+    ((0 YOUR 0)
+        (WHY YOUR 3 ?)))
+(HOW (= WHAT))
+(WHAT
+    ((0)
+        (WHY DO YOU ASK ?)))
+(MEMORY MY
+    (0 YOUR 0 = LETS TALK ABOUT YOUR 3 .)
+    (0 YOUR 0 = EARLIER YOU SAID YOUR 3 .)
+    (0 YOUR 0 = BUT YOUR 3 .)
+    (0 YOUR 0 = DOES THAT RELATE TO YOUR 3 ?))
+(NONE
+    ((0)
+        (PLEASE GO ON)))
