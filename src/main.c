@@ -1,7 +1,7 @@
 /*
  * ELIZA - interactive driver.
  *
- *   ./build/eliza [script]      (default: eliza_script.txt)
+ *   ./build/eliza [script]      (default: scripts/doctor.txt)
  *
  * Type "quit" or send EOF (Ctrl-D) to leave.
  */
@@ -25,7 +25,7 @@ static bool is_quit(const char *s) {
 }
 
 int main(int argc, char *argv[]) {
-    const char *script_file = (argc > 1) ? argv[1] : "eliza_script.txt";
+    const char *script_file = (argc > 1) ? argv[1] : "scripts/doctor.txt";
 
     ElizaEngine engine;
     if (!eliza_engine_init(&engine, (char *)script_file)) {

@@ -113,7 +113,7 @@ static int test_apostrophe_inside_words(void) {
  * The gate: the entire real script must scan cleanly.
  */
 static int test_whole_script_lexes(void) {
-    char *source = read_file("eliza_script.txt");
+    char *source = read_file("scripts/doctor.txt");
     TEST_ASSERT_TRUE(source != NULL); // read_file returns NULL now, not exit()
 
     Config c = make_config();

@@ -13,8 +13,8 @@
 #include <stdio.h>
 #include <string.h>
 
-#define SCRIPT "eliza_script.txt"
-#define TINY "test/fixtures/tiny.txt"
+#define SCRIPT "scripts/doctor.txt"
+#define TINY "tests/fixtures/tiny.txt"
 
 /* ---------------- helpers ---------------- */
 
@@ -117,8 +117,8 @@ static int test_goto_reassembly_shape(void) {
 static int test_rejects_bad_scripts(void) {
     ElizaScript s;
     // eliza_init cleans up after itself on failure; do not call eliza_cleanup.
-    TEST_ASSERT_TRUE(!eliza_init(&s, "test/fixtures/no_none.txt"));
-    TEST_ASSERT_TRUE(!eliza_init(&s, "test/fixtures/bad_tag.txt"));
+    TEST_ASSERT_TRUE(!eliza_init(&s, "tests/fixtures/no_none.txt"));
+    TEST_ASSERT_TRUE(!eliza_init(&s, "tests/fixtures/bad_tag.txt"));
     return 0;
 }
 
