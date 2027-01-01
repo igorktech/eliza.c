@@ -4,6 +4,8 @@ A rule-based ELIZA engine in C with a command-line interface and a historical
 DOCTOR conversation script. The core loads scripts, ranks keywords, matches
 decomposition patterns, reassembles replies, and handles conversation memory.
 
+![ELIZA.C in amber on a black terminal, greeting the user and waiting at the YOU prompt](assets/eliza-c.png)
+
 ## Build and run
 
 Requirements: a C11 compiler, POSIX string functions, and Make (macOS or Linux).
