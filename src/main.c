@@ -10,8 +10,50 @@
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h> /* strcasecmp */
+#include <sys/ioctl.h>
+#include <unistd.h>
 
 #define MAX_INPUT 1024
+
+typedef struct {
+    const char *orange, *amber, *reset;
+} Palette;
+
+static Palette terminal_palette(void) {
+    const char *term = getenv("TERM");
+    const char *no_color = getenv("NO_COLOR");
+    if ((term && !strcmp(term, "dumb")) || (no_color && *no_color))
+        return (Palette){"", "", ""};
+    return (Palette){"\033[1;38;5;208m", "\033[0;38;5;215m", "\033[0m"};
+}
+
+static void welcome(Palette p) {
+    static const char logo[] =
+        "    EEEEEE  LL      IIII  ZZZZZZ   AAAA       CCCCC\n"
+        "    EE      LL       II      ZZ   AA  AA     CC\n"
+        "    EEEEE   LL       II     ZZ    AAAAAA     CC\n"
+        "    EE      LL       II    ZZ     AA  AA     CC\n"
+        "    EEEEEE  LLLLLL  IIII  ZZZZZZ  AA  AA  ..  CCCCC\n";
+    struct winsize size = {0};
+    if (ioctl(STDOUT_FILENO, TIOCGWINSZ, &size) == 0 && size.ws_col &&
+        size.ws_col < 54) {
+        printf("\n  %sELIZA.C%s\n  %sCtrl-D to exit%s\n\n", p.orange, p.reset,
+               p.amber, p.reset);
+        return;
+    }
+
+    printf("\n%s%s\n", p.orange, logo);
+    printf("%s  A C recreation of Joseph Weizenbaum's ELIZA (1966).\n"
+           "  Type QUIT or press Ctrl-D to leave.%s\n\n",
+           p.amber, p.reset);
+}
+
+static void say(const Palette *p, const char *message) {
+    if (p)
+        printf("  %sELIZA.C:%s %s%s\n", p->orange, p->amber, message, p->reset);
+    else
+        printf("%s\n\n", message);
+}
 
 static void chomp(char *s) {
     size_t n = strlen(s);
@@ -33,10 +75,25 @@ int main(int argc, char *argv[]) {
         return EXIT_FAILURE;
     }
 
-    printf("%s\n\n", engine.script.start_message);
+    // Keep redirected transcripts identical to the viewer and simulator.
+    bool interactive = isatty(STDIN_FILENO) && isatty(STDOUT_FILENO);
+    Palette palette = terminal_palette();
+    const Palette *ui = interactive ? &palette : NULL;
+    if (ui)
+        welcome(*ui);
+    say(ui, engine.script.start_message);
 
     char line[MAX_INPUT];
-    while (fgets(line, (int)sizeof(line), stdin)) {
+    for (;;) {
+        if (ui) {
+            printf("      %sYOU:%s ", ui->amber, ui->reset);
+            fflush(stdout);
+        }
+        if (!fgets(line, sizeof(line), stdin)) {
+            if (ui)
+                putchar('\n');
+            break;
+        }
         chomp(line);
         if (is_quit(line))
             break;
@@ -48,7 +105,7 @@ int main(int argc, char *argv[]) {
             fprintf(stderr, "eliza: failed to generate a response\n");
             break;
         }
-        printf("%s\n\n", reply);
+        say(ui, reply);
         free(reply);
     }
 
